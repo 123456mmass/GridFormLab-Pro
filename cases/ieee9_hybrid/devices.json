@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "system_base_MVA": 100.0,
+  "f_base_Hz": 60.0,
+  "excitation_enabled": true,
+  "excitation_mode": "governed",
+  "devices": [
+    {
+      "id": "SG1",
+      "kind": "sg_kundur6",
+      "bus": 1,
+      "online": 1,
+      "system_base_MVA": 100.0,
+      "system_voltage_base_kV": 230.0,
+      "machine": {
+        "Mbase_MVA": 250.0, "Vbase_kV": 230.0, "fbase_Hz": 60.0,
+        "H": 5.0, "D": 0.0, "Ra": 0.0025, "Xl": 0.045,
+        "Lad": 1.66, "Lfd": 0.165, "L1d": 0.12, "Rfd": 0.0006, "R1d": 0.02,
+        "Laq": 1.61, "L1q": 0.725, "L2q": 0.09, "R1q": 0.006, "R2q": 0.03, "Ladu": 1.66
+      },
+      "control": {
+        "no_load_loss_pu": 0.01, "Pmax_pu": 1.1, "Tsv_s": 0.2, "Tch_s": 0.5,
+        "Komega": 20.0, "Ktheta": 0.05, "K_online_droop": 20.0,
+        "pll_Kp_rad_s": 20.0, "pll_Ki_rad_s2": 200.0,
+        "pll_phase_limit_rad": 1.5707963267948966, "pll_frequency_limit_pu": 0.1,
+        "omega_min_pu": 0.2, "trim_owner": "external", "agc_Ki": 0.0, "agc_max_trim": 0.0
+      },
+      "excitation": {
+        "Kp_goc": 4.4, "Ki_goc_per_s": 1.5, "Ta_s": 0.05, "Tt_s": 0.05,
+        "Emin_pu": 0.0, "Emax_factor": 2.0, "rate_factor_per_s": 1.0
+      }
+    },
+    {
+      "id": "SG2",
+      "kind": "sg_kundur6",
+      "bus": 2,
+      "online": 1,
+      "system_base_MVA": 100.0,
+      "system_voltage_base_kV": 230.0,
+      "machine": {
+        "Mbase_MVA": 220.0, "Vbase_kV": 230.0, "fbase_Hz": 60.0,
+        "H": 4.5, "D": 0.0, "Ra": 0.0025, "Xl": 0.045,
+        "Lad": 1.66, "Lfd": 0.165, "L1d": 0.12, "Rfd": 0.0006, "R1d": 0.02,
+        "Laq": 1.61, "L1q": 0.725, "L2q": 0.09, "R1q": 0.006, "R2q": 0.03, "Ladu": 1.66
+      },
+      "control": {
+        "no_load_loss_pu": 0.01, "Pmax_pu": 1.2, "Tsv_s": 0.2, "Tch_s": 0.5,
+        "Komega": 20.0, "Ktheta": 0.05, "K_online_droop": 20.0,
+        "pll_Kp_rad_s": 20.0, "pll_Ki_rad_s2": 200.0,
+        "pll_phase_limit_rad": 1.5707963267948966, "pll_frequency_limit_pu": 0.1,
+        "omega_min_pu": 0.2, "trim_owner": "external", "agc_Ki": 0.0, "agc_max_trim": 0.0
+      },
+      "excitation": {
+        "Kp_goc": 4.4, "Ki_goc_per_s": 1.5, "Ta_s": 0.05, "Tt_s": 0.05,
+        "Emin_pu": 0.0, "Emax_factor": 2.0, "rate_factor_per_s": 1.0
+      }
+    },
+    {
+      "id": "IBR3",
+      "kind": "ibr_dual",
+      "bus": 3,
+      "initial_mode": "GFL",
+      "online": 1,
+      "rating_MVA": 180.0,
+      "post_trip": {
+        "rule": "rating_proportional",
+        "incremental": true
+      }
+    }
+  ]
+}

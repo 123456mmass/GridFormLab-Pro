@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "system_base_MVA": 100.0,
+  "f_base_Hz": 60.0,
+  "excitation_enabled": true,
+  "excitation_mode": "governed",
+  "devices": [
+    {
+      "id": "SG1",
+      "kind": "sg_kundur6",
+      "bus": 1,
+      "online": 1,
+      "system_base_MVA": 100.0,
+      "system_voltage_base_kV": 69.0,
+      "machine": {
+        "Mbase_MVA": 615.0,
+        "Vbase_kV": 69.0,
+        "fbase_Hz": 60.0,
+        "H": 5.148,
+        "D": 0.0,
+        "Ra": 0.0025,
+        "Xl": 0.044925,
+        "Lad": 2.995,
+        "Lfd": 0.278224043715847,
+        "L1d": 0.13885909090909093,
+        "Rfd": 0.0015219358388211728,
+        "R1d": 0.024807208573756845,
+        "Laq": 2.6955,
+        "L1q": 6.80871155729677,
+        "L2q": 0.12772393551054156,
+        "R1q": 0.04354637446834433,
+        "R2q": 0.10538632278736136,
+        "Ladu": 2.995
+      },
+      "control": {
+        "no_load_loss_pu": 0.01,
+        "Pmax_pu": 0.5404878048780487,
+        "Tsv_s": 0.2,
+        "Tch_s": 0.5,
+        "Komega": 20.572,
+        "Ktheta": 0.02731098823456924,
+        "K_online_droop": 5.0,
+        "pll_Kp_rad_s": 4.0,
+        "pll_Ki_rad_s2": 4.0,
+        "pll_phase_limit_rad": 1.5707963267948966,
+        "pll_frequency_limit_pu": 0.05,
+        "omega_min_pu": 0.2,
+        "trim_owner": "external",
+        "agc_Ki": 0.0,
+        "agc_max_trim": 0.0
+      },
+      "excitation": {
+        "Kp_goc": 4.4,
+        "Ki_goc_per_s": 1.5,
+        "Ta_s": 0.05,
+        "Tt_s": 0.05,
+        "Emin_pu": 0,
+        "Emax_factor": 2,
+        "rate_factor_per_s": 1
+      }
+    },
+    {
+      "id": "IBR2",
+      "kind": "ibr_dual",
+      "bus": 2,
+      "initial_mode": "GFL",
+      "online": 1,
+      "rating_rule": "explicit",
+      "rating_MVA": 100.0,
+      "post_trip": {
+        "rule": "pmax_proportional",
+        "incremental": true,
+        "reallocate_q": true,
+        "pmax_MW": 140.0
+      }
+    },
+    {
+      "id": "IBR3",
+      "kind": "ibr_dual",
+      "bus": 3,
+      "initial_mode": "GFL",
+      "online": 1,
+      "rating_rule": "explicit",
+      "rating_MVA": 100.0,
+      "post_trip": {
+        "rule": "pmax_proportional",
+        "incremental": true,
+        "reallocate_q": true,
+        "pmax_MW": 100.0
+      }
+    },
+    {
+      "id": "IBR6",
+      "kind": "ibr_dual",
+      "bus": 6,
+      "initial_mode": "GFL",
+      "online": 1,
+      "rating_rule": "explicit",
+      "rating_MVA": 100.0,
+      "post_trip": {
+        "rule": "pmax_proportional",
+        "incremental": true,
+        "reallocate_q": true,
+        "pmax_MW": 100.0
+      }
+    },
+    {
+      "id": "IBR8",
+      "kind": "ibr_dual",
+      "bus": 8,
+      "initial_mode": "GFL",
+      "online": 1,
+      "rating_rule": "explicit",
+      "rating_MVA": 100.0,
+      "post_trip": {
+        "rule": "pmax_proportional",
+        "incremental": true,
+        "reallocate_q": true,
+        "pmax_MW": 100.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+# Build artifacts
+build/
+*.o
+*.obj
+*.a
+*.dll
+*.exe
+*.so
+*.dylib
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+dist/
+
+# Frontend / Next.js artifacts
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# Simulation run outputs (keep repository clean)
+runs/
+*.log
+
+# OS / Environment files
+.env*
+.DS_Store
+Thumbs.db

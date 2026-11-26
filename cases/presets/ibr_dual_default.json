@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "kind": "ibr_dual",
+  "description": "Default 17-state dual-mode GFL/GFM IBR parameter preset (100 MVA unit base)",
+  "params": {
+    "Lf": 0.15,
+    "Rf": 0.015,
+    "Cdc": 0.10,
+    "Vdc_ref": 1.0,
+    "Imax": 1.2,
+    "kpPLL": 1.2,
+    "kiPLL": 5.0,
+    "kpP": 0.8,
+    "kiP": 2.5,
+    "kpQ": 0.8,
+    "kiQ": 2.5,
+    "kpI": 0.3,
+    "kiI": 4.0,
+    "M": 2.4,
+    "Dv": 20.0,
+    "tauE": 0.05,
+    "kQ": 0.25,
+    "kE": 8.0,
+    "kpV": 1.2,
+    "kiV": 4.5,
+    "dc": {
+      "Vdc_max": 1.10,
+      "tau_s": 0.005,
+      "eps_dc": 0.10
+    }
+  }
+}

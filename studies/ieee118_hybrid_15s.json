@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "study_id": "ieee118_hybrid_15s",
+  "case_dir": "cases/ieee118_hybrid",
+  "pf": {
+    "method": "newton_raphson",
+    "tol": 1e-12,
+    "exact_jacobian": true
+  },
+  "solver": {
+    "integrator": "trapezoidal",
+    "dt_s": 0.002,
+    "t_end_s": 15.0,
+    "jacobian_coloring": true,
+    "jacobian_reuse": false,
+    "warm_start": false,
+    "stop_on_failure": true,
+    "save_every_k_steps": 10,
+    "omp_threads": 14
+  },
+  "method": {
+    "name": "adaptive_restoration",
+    "gfm_family": "coordinated",
+    "selector_mode": "automatic",
+    "transfer_tol": 1e-10,
+    "jf_mode": "band",
+    "jf_band_hz": 0.5,
+    "sev_df_hz": 0.5,
+    "sev_hyst": 0.3,
+    "full_handback": true,
+    "qstop": {
+      "mode": "band",
+      "df_hz": 0.5,
+      "rocof_hz_s": 1.0,
+      "vmin_pu": 0.9,
+      "t_meas_s": 1.0
+    },
+    "release": {
+      "enabled": true,
+      "gamma_on": 0.3,
+      "gamma_off": 0.2,
+      "dwell_on_s": 0.1,
+      "dwell_off_s": 1.0,
+      "release_band_hz": 0.1
+    }
+  },
+  "events": [
+    {
+      "t_s": 2.0,
+      "kind": "sg_trip",
+      "device_index": 0
+    },
+    {
+      "t_s": 6.0,
+      "kind": "bus_fault",
+      "bus_ext": 118,
+      "r_pu": 0.005,
+      "x_pu": 0.02
+    },
+    {
+      "t_s": 6.1,
+      "kind": "fault_clear"
+    }
+  ]
+}

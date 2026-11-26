@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "study_id": "ieee9_hybrid_demo",
+  "case_dir": "cases/ieee9_hybrid",
+  "pf": {"method": "newton_raphson", "tol": 1e-12},
+  "solver": {
+    "integrator": "trapezoidal",
+    "dt_s": 0.001,
+    "t_end_s": 3.0,
+    "save_every_k_steps": 1
+  },
+  "method": {
+    "name": "adaptive_restoration",
+    "gfm_family": "coordinated",
+    "qstop": {"mode": "band", "df_hz": 0.5, "rocof_hz_s": 1.0, "vmin_pu": 0.85, "t_meas_s": 0.2},
+    "release": {"enabled": true, "gamma_on": 0.35, "gamma_off": 0.20, "dwell_on_s": 0.05, "dwell_off_s": 0.25}
+  },
+  "events": [
+    {"t_s": 0.20, "kind": "sg_trip", "device_index": 0},
+    {"t_s": 1.50, "kind": "sg_close", "device_index": 0}
+  ]
+}

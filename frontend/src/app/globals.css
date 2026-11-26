@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #F5F8FC;
+  --bg-surface: #FFFFFF;
+  --bg-soft-blue: #EFF6FF;
+  --bg-soft-blue-hover: #E1EDFE;
+  --border-hairline: #DCE6F4;
+  --border-strong: #B9CBE6;
+  --ink-navy: #0F2557;
+  --ink-slate: #1E293B;
+  --ink-muted: #475569;
+  --cobalt: #1D4ED8;
+  --cobalt-hover: #1E40AF;
+  --paper-blue: #0000CC;
+  --paper-analytic: #214DB4;
+  --paper-red: #C3232B;
+  --paper-gray: #7A7A7A;
+  --paper-grid: #D0D0D0;
+}
+
+@theme inline {
+  --color-background: var(--bg-canvas);
+  --color-foreground: var(--ink-slate);
+  --font-sans: var(--font-ibm-thai), var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-slate);
+  font-family: var(--font-ibm-thai), var(--font-inter), system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-paper {
+  font-family: var(--font-source-serif), Georgia, "Times New Roman", serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-surface {
+  background: #FFFFFF;
+  border: 1px solid #DCE6F4;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(15, 37, 87, 0.04);
+}
+
+.paper-plot-frame {
+  background: #FFFFFF;
+  border: 1px solid #DCE6F4;
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(15, 37, 87, 0.05);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F1F5FA;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4D4EB;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #9BB4D8;
+}

@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "study_id": "ieee14_adaptive_250s",
+  "case_dir": "cases/ieee14_1sg4ibr",
+  "pf": {"method": "newton_raphson", "tol": 1e-12},
+  "solver": {
+    "integrator": "trapezoidal",
+    "dt_s": 0.0005,
+    "t_end_s": 250.0,
+    "jacobian_coloring": false,
+    "jacobian_reuse": false,
+    "save_every_k_steps": 20,
+    "omp_threads": 8
+  },
+  "method": {
+    "name": "adaptive_restoration",
+    "gfm_family": "coordinated",
+    "selector_mode": "automatic",
+    "transfer_tol": 1e-10,
+    "jf_mode": "band",
+    "jf_band_hz": 0.5,
+    "sev_df_hz": 0.5,
+    "sev_hyst": 0.30,
+    "full_handback": true,
+    "qstop": {"mode": "band", "df_hz": 0.5, "rocof_hz_s": 1.0, "vmin_pu": 0.90, "t_meas_s": 1.0},
+    "scr_screening": {"enabled": false, "scr_star": 3.0},
+    "sssa_gate": {"enabled": false},
+    "release": {
+      "enabled": true,
+      "gamma_on": 0.65,
+      "gamma_off": 0.35,
+      "dwell_on_s": 0.10,
+      "dwell_off_s": 1.00,
+      "gfm_hold_s": 0.0,
+      "commit_settle_s": 0.0,
+      "release_band_hz": 0.10
+    },
+    "reclose_guard": {
+      "dV_max_pu": 0.05,
+      "df_max_hz": 0.5,
+      "dtheta_max_deg": 10.0,
+      "dwell_s": 0.5,
+      "p0_gate": true,
+      "p0_mode": "recovery",
+      "p0_recover_hold_s": 0.05,
+      "sg_reclose_p0_frac": 1.0,
+      "load_restore_after_reclose_s": 10.0
+    },
+    "redispatch": {
+      "enabled": true,
+      "restore_schedule": true,
+      "timeout_s": 90.0,
+      "fband_hz": 0.10,
+      "rate_pu_s": 0.02,
+      "eps_pu": 0.01
+    },
+    "freq_restore": {
+      "gfm_enabled": false,
+      "sg_enabled": true,
+      "sg_ki": 0.02,
+      "sg_deadband_hz": 0.02,
+      "sg_max_trim_pu": 0.30,
+      "sg_rate_pu_s": 0.20
+    },
+    "recovery": {
+      "enabled": true,
+      "q_return_s": 10.0,
+      "sg_return_s": 10.0
+    }
+  },
+  "events": [
+    {"t_s": 20.0, "kind": "sg_trip", "device_index": 0},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 2,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 3,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 4,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 5,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 6,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 9,  "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 10, "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 11, "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 12, "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 13, "load_scale": 1.2},
+    {"t_s": 60.0, "kind": "load_scale", "bus_ext": 14, "load_scale": 1.2},
+    {"t_s": 120.0, "kind": "sg_close", "device_index": 0}
+  ]
+}

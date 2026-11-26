@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "case_id": "ieee9_hybrid",
+  "name": "WSCC 9-Bus Hybrid Grid (2 Kundur6 SGs + 1 Dual-Mode IBR)",
+  "base_mva": 100.0,
+  "f_base_hz": 60.0,
+  "v_base_kv": 230.0,
+  "buses": [
+    {"id": 1, "type": "slack", "v_spec_pu": 1.040, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 2, "type": "PV",    "v_spec_pu": 1.025, "angle_deg": 0.0, "p_gen_pu": 1.63, "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 3, "type": "PV",    "v_spec_pu": 1.025, "angle_deg": 0.0, "p_gen_pu": 0.85, "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 4, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 5, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 1.25, "q_load_pu": 0.50, "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 6, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 0.90, "q_load_pu": 0.30, "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 7, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 8, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 1.00, "q_load_pu": 0.35, "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0},
+    {"id": 9, "type": "PQ",    "v_spec_pu": 1.000, "angle_deg": 0.0, "p_gen_pu": 0.0,  "q_gen_pu": 0.0, "p_load_pu": 0.0,  "q_load_pu": 0.0,  "g_shunt_pu": 0.0, "b_shunt_pu": 0.0, "q_min_pu": -10.0, "q_max_pu": 10.0}
+  ],
+  "branches": [
+    {"from": 1, "to": 4, "r_pu": 0.0000, "x_pu": 0.0576, "b_pu": 0.000, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 4, "to": 5, "r_pu": 0.0100, "x_pu": 0.0850, "b_pu": 0.176, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 5, "to": 7, "r_pu": 0.0320, "x_pu": 0.1610, "b_pu": 0.306, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 7, "to": 2, "r_pu": 0.0000, "x_pu": 0.0625, "b_pu": 0.000, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 7, "to": 8, "r_pu": 0.0085, "x_pu": 0.0720, "b_pu": 0.149, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 8, "to": 9, "r_pu": 0.0119, "x_pu": 0.1008, "b_pu": 0.209, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 9, "to": 3, "r_pu": 0.0000, "x_pu": 0.0586, "b_pu": 0.000, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 9, "to": 6, "r_pu": 0.0390, "x_pu": 0.1700, "b_pu": 0.358, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1},
+    {"from": 6, "to": 4, "r_pu": 0.0170, "x_pu": 0.0920, "b_pu": 0.158, "tap_ratio": 1.0, "phase_deg": 0.0, "status": 1}
+  ]
+}

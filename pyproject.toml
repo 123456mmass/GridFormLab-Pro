@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gridformlab-hybrid"
+version = "0.1.0"
+description = "Clean 2D Hybrid Power-System DAE Simulator (C++17/OpenMP Core + Pure NumPy Python Step SDK)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+web = [
+    "websockets>=13.0",
+]
+dev = [
+    "pytest>=7.0",
+    "websockets>=13.0",
+]
+
+[project.scripts]
+gfl-hybrid = "gfl_hybrid.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["python"]
+
+[tool.pytest.ini_options]
+pythonpath = ["python"]
+testpaths = ["tests/python"]
