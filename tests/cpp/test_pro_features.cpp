@@ -108,9 +108,42 @@ static void test_state_matrix_export_and_118bus() {
     auto meth9 = gfl::methods::create_method(cfg9.method, &sess9);
     CHECK_MSG(sess9.init(net9, devs9, cfg9, meth9.get(), "", &err), "9 init");
     const auto mat = sess9.export_candidate_state_matrix({0}, true, true);
-    CHECK_MSG(mat.valid && mat.nx == sess9.allocation().nx_dyn, "state matrix valid nx=%d", mat.nx);
+    CHECK_MSG(mat.valid && mat.nx > 0 && mat.nx <= sess9.allocation().nx_dyn, "state matrix valid nx=%d", mat.nx);
     CHECK_MSG(static_cast<int>(mat.ass_col_major.size()) == mat.nx * mat.nx, "A_ss size");
     CHECK_MSG(static_cast<int>(mat.state_labels.size()) == mat.nx, "labels size");
+
+    // Regression test: NE39 post-SG31-trip rotational equilibrium with 1/5 GFM (IBR30), 0/5 GFM, and 5/5 GFM
+    const auto case39 = root / "cases" / "ne39_5sg5ibr";
+    gfl::net::NetworkModel net39;
+    gfl::dev::CaseDevices devs39;
+    gfl::StudyConfig cfg39;
+    CHECK_MSG(gfl::net::load_network_from_json_file((case39 / "network.json").string(), net39, err), "load 39 net");
+    CHECK_MSG(gfl::dev::load_devices_from_json_file((case39 / "devices.json").string(), devs39, err), "load 39 devs");
+    CHECK_MSG(gfl::engine::load_study_config_from_json_file((root / "studies" / "ne39_5sg5ibr_fixed_gfl_250s.json").string(), cfg39, err), "load 39 study");
+    cfg39.events.clear();
+    gfl::engine::SimulationSession sess39;
+    auto meth39 = gfl::methods::create_method(cfg39.method, &sess39);
+    CHECK_MSG(sess39.init(net39, devs39, cfg39, meth39.get(), "", &err), "39 init");
+    gfl::ScheduledEvent trip_ev;
+    trip_ev.t_s = 0.0;
+    trip_ev.kind = gfl::EventKind::SgTrip;
+    trip_ev.device_index = 0;
+    std::string ev_reason;
+    CHECK_MSG(sess39.apply_event(trip_ev, &ev_reason) == gfl::OK, "trip SG31: %s", ev_reason.c_str());
+
+    const auto mat_1gfm = sess39.export_candidate_state_matrix({0}, true, true);
+    CHECK_MSG(mat_1gfm.valid && mat_1gfm.nx > 40 && mat_1gfm.equil_max_residual < 1e-7,
+              "NE39 Trip SG31 1/5 GFM valid=%d nx=%d res=%.2e df=%.4f reason=%s",
+              mat_1gfm.valid ? 1 : 0, mat_1gfm.nx, mat_1gfm.equil_max_residual,
+              mat_1gfm.df_equil_hz, mat_1gfm.fail_reason.c_str());
+
+    const auto mat_0gfm = sess39.export_candidate_state_matrix({}, true, true);
+    CHECK_MSG(mat_0gfm.valid && mat_0gfm.nx > 40,
+              "NE39 Trip SG31 0/5 GFM valid=%d reason=%s", mat_0gfm.valid ? 1 : 0, mat_0gfm.fail_reason.c_str());
+
+    const auto mat_5gfm = sess39.export_candidate_state_matrix({0, 1, 2, 3, 4}, true, true);
+    CHECK_MSG(mat_5gfm.valid && mat_5gfm.nx > 40,
+              "NE39 Trip SG31 5/5 GFM valid=%d reason=%s", mat_5gfm.valid ? 1 : 0, mat_5gfm.fail_reason.c_str());
 }
 
 int main() {

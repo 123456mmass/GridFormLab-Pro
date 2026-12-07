@@ -152,6 +152,7 @@ export default function SssaLabPage() {
   };
 
   const toggleIbrGfm = (idx: number) => {
+    setErr(null);
     setGfmIndices((prev) => (prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx].sort((a, b) => a - b)));
   };
 
@@ -204,7 +205,10 @@ export default function SssaLabPage() {
             <label className="block text-[11px] font-semibold text-[#64748B] mb-1">เงื่อนไข SG Trip (N-1)</label>
             <select
               value={tripSgIdx}
-              onChange={(e) => setTripSgIdx(Number(e.target.value))}
+              onChange={(e) => {
+                setErr(null);
+                setTripSgIdx(Number(e.target.value));
+              }}
               className="w-full h-9 px-2.5 rounded-lg border border-[#CBD5E1] bg-white text-xs text-[#0F2557]"
             >
               <option value={-1}>ปกติ (All SG Online)</option>
@@ -328,34 +332,46 @@ export default function SssaLabPage() {
 
       {/* KPI Strip */}
       {modalReport?.valid && (
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div className="card-surface p-3">
             <div className="text-[11px] text-[#64748B]">สถานะ Small-Signal</div>
-            <div className={`text-lg font-bold ${modalReport.passed ? "text-[#16A34A]" : "text-[#DC2626]"}`}>
+            <div className={`text-base font-bold ${modalReport.passed ? "text-[#16A34A]" : "text-[#DC2626]"}`}>
               {modalReport.passed ? "STABLE PASS" : "MARGINAL / FAIL"}
             </div>
           </div>
           <div className="card-surface p-3">
-            <div className="text-[11px] text-[#64748B]">Min Damping Ratio (ζ_min)</div>
-            <div className="text-lg font-bold font-mono text-[#0F2557]">
+            <div className="text-[11px] text-[#64748B]">Min Damping (ζ_min)</div>
+            <div className="text-base font-bold font-mono text-[#0F2557]">
               {modalReport.zeta_min_pct?.toFixed(3)}%
             </div>
           </div>
           <div className="card-surface p-3">
             <div className="text-[11px] text-[#64748B]">Rightmost Pole (σ_max)</div>
-            <div className="text-lg font-bold font-mono text-[#0F2557]">
+            <div className="text-base font-bold font-mono text-[#0F2557]">
               {modalReport.re_max?.toFixed(4)} 1/s
             </div>
           </div>
           <div className="card-surface p-3">
-            <div className="text-[11px] text-[#64748B]">Active DAE States (A_ss)</div>
-            <div className="text-lg font-bold font-mono text-[#1D4ED8]">
-              {modalReport.nx_active} / {modalReport.nx_total}
+            <div className="text-[11px] text-[#64748B]">Equilibrium Freq (f_ss)</div>
+            <div className="text-base font-bold font-mono text-[#1E3A8A]">
+              {(modalReport.f_equil_hz ?? modalReport.f_base_hz ?? 60).toFixed(3)} Hz
+            </div>
+            {modalReport.df_equil_hz !== undefined && Math.abs(modalReport.df_equil_hz) > 1e-4 && (
+              <div className="text-[10px] font-mono text-[#64748B]">
+                Δf_ss = {modalReport.df_equil_hz >= 0 ? "+" : ""}
+                {modalReport.df_equil_hz.toFixed(4)} Hz
+              </div>
+            )}
+          </div>
+          <div className="card-surface p-3">
+            <div className="text-[11px] text-[#64748B]">Active DAE States</div>
+            <div className="text-base font-bold font-mono text-[#1D4ED8]">
+              {modalReport.nx_active} states
             </div>
           </div>
           <div className="card-surface p-3">
             <div className="text-[11px] text-[#64748B]">Critical Dominant Unit</div>
-            <div className="text-lg font-bold font-mono text-[#DC2626] truncate">
+            <div className="text-base font-bold font-mono text-[#DC2626] truncate">
               {modalReport.critical_mode?.dominant_device ?? "--"}
             </div>
           </div>

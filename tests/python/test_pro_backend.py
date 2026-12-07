@@ -11,7 +11,13 @@ import websockets
 from backend.case_parser import get_case_topology, list_cases
 from backend.contingency_scanner import run_contingency_scan_sync
 from backend.latex_exporter import generate_latex_table
-from backend.optimizer_engine import get_param_specs, run_optimizer_sync
+from backend.optimizer_engine import build_autotune_request, get_param_specs, run_optimizer_sync
+from backend.optimizer_presets import (
+    delete_custom_preset,
+    list_optimizer_presets,
+    save_custom_config_preset,
+    save_tuned_profile,
+)
 from backend.server import run_server
 from backend.sssa_lab import run_root_locus_sweep_sync, run_sssa_modal_sync
 
@@ -83,6 +89,72 @@ def test_real_dae_optimizer_all_three_algorithms(algo: str) -> None:
     assert "sim_override" in rep["best"]
     assert math.isfinite(rep["best"]["gfm_duty_mvas"])
     assert math.isfinite(rep["best"]["severity_score"])
+    # Verify zero-cost Before/After real-DAE waveform traces on baseline, best, and Pareto front
+    for key in ("baseline", "best"):
+        tr = rep[key].get("trace")
+        assert tr is not None and len(tr["t"]) >= 3
+        assert len(tr["t"]) == len(tr["f_sys_hz"]) == len(tr["v_min_pu"]) == len(tr["gfm_mva"])
+    assert all(len((p.get("trace") or {}).get("t", [])) >= 3 for p in rep["pareto_front"])
+
+
+def test_ne39_post_sg31_trip_sssa_and_root_locus() -> None:
+    """Regression test matching exact user screenshot: NE39 + Trip SG31 + IBR30 GFM."""
+    rep = run_sssa_modal_sync("ne39_5sg5ibr", gfm_indices=[0], k_z=1.0, trip_sg_index=0, solve_equil=True)
+    assert rep["valid"] is True, rep.get("error")
+    assert rep["nx_active"] > 40
+    assert rep["critical_mode"] is not None
+    assert math.isfinite(rep["df_equil_hz"])
+    assert abs(rep["df_equil_hz"]) > 0.01  # Droop-shifted post-trip frequency slip!
+    assert len(rep["critical_mode"]["top_devices"]) > 0
+    assert len(rep["critical_mode"]["mode_shape"]) > 0
+
+    sweep = run_root_locus_sweep_sync(
+        {
+            "case_id": "ne39_5sg5ibr",
+            "sweep_param": "k_z",
+            "gfm_indices": [0],
+            "trip_sg_index": 0,
+            "k_z_values": [0.9, 1.0, 1.1],
+        }
+    )
+    assert len(sweep["steps"]) == 3
+    assert all(s["valid"] for s in sweep["steps"])
+
+
+def test_autotune_presets_and_persistence_crud(tmp_path) -> None:
+    for cid in ("ieee9_hybrid", "ne39_5sg5ibr", "ieee118_hybrid"):
+        for pid in ("auto_fast", "auto_eco_gfm", "auto_pareto"):
+            req = build_autotune_request(cid, pid)
+            assert req["case_id"] == cid
+            assert req["algorithm"] in ("nsga2", "cmaes", "bo")
+            assert len(req["param_keys"]) >= 4
+
+    store = tmp_path / "opt_presets.json"
+    init_p = list_optimizer_presets(store_path=store)
+    assert len(init_p["builtin"]) == 3
+    assert init_p["custom_configs"] == []
+
+    saved_cfg = save_custom_config_preset(
+        "My Fast CMA-ES",
+        "Team baseline",
+        {"algorithm": "cmaes", "param_keys": ["gamma_on", "M"], "pop_size": 6, "n_generations": 3},
+        store_path=store,
+    )
+    saved_prof = save_tuned_profile(
+        "Best IEEE9 Run",
+        "ieee9_hybrid",
+        "cmaes",
+        {"params": {"gamma_on": 0.25, "M": 3.5}, "gfm_duty_mvas": 120.0, "peak_df_hz": 0.21, "v_min_pu": 0.96, "i_peak_pu": 0.88, "severity_score": 0.35, "feasible": True},
+        store_path=store,
+    )
+    after = list_optimizer_presets(store_path=store)
+    assert len(after["custom_configs"]) == 1
+    assert len(after["saved_profiles"]) == 1
+
+    d1 = delete_custom_preset(saved_cfg["id"], "custom_configs", store_path=store)
+    d2 = delete_custom_preset(saved_prof["id"], "saved_profiles", store_path=store)
+    assert d1["deleted"] is True and d2["deleted"] is True
+    assert list_optimizer_presets(store_path=store)["custom_configs"] == []
 
 
 def test_contingency_scanner_sg_lines_and_cct() -> None:

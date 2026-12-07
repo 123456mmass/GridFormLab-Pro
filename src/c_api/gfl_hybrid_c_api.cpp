@@ -431,6 +431,8 @@ GFL_HYBRID_API char* gfl_session_export_state_matrix_json(GflSessionHandle* sess
     oss.precision(17);
     oss << "{\"valid\":" << (r.valid ? "true" : "false")
         << ",\"nx\":" << r.nx
+        << ",\"df_equil_hz\":" << r.df_equil_hz
+        << ",\"equil_max_residual\":" << r.equil_max_residual
         << ",\"fail_reason\":\"" << gfl::net::json_escape(r.fail_reason) << "\""
         << ",\"state_labels\":[";
     for (size_t i = 0; i < r.state_labels.size(); ++i) {

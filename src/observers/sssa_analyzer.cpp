@@ -622,96 +622,6 @@ StateMatrixExport export_configuration_state_matrix(
     bool solve_equilibrium,
     bool continuation) {
     StateMatrixExport out;
-    std::vector<double> xv(x_in), yv(y_in);
-    std::vector<double> u_dummy;
-
-    if (solve_equilibrium) {
-        bool solved = lm_solve_from(alloc, xv, yv, sg_online, ibr_online, ibr_mode,
-                                    u_live, eval_fg, 1.0, continuation, u_dummy);
-        if (!solved && continuation) {
-            std::vector<double> xc(xv), yc(yv);
-            double lo = 0.0, hi = 1.0;
-            int nfail = 0;
-            for (int step = 0; step < 24 && nfail < 6; ++step) {
-                const double mid = 0.5 * (lo + hi);
-                std::vector<double> xt(xc), yt(yc);
-                if (lm_solve_from(alloc, xt, yt, sg_online, ibr_online, ibr_mode,
-                                  u_live, eval_fg, mid, continuation, u_dummy)) {
-                    xc = xt;
-                    yc = yt;
-                    lo = mid;
-                    nfail = 0;
-                } else {
-                    hi = mid;
-                    ++nfail;
-                }
-            }
-            if (lo >= 0.5) {
-                xv = xc;
-                yv = yc;
-                solved = true;
-            }
-        }
-        if (!solved) {
-            out.fail_reason = "lm_solve_failed";
-            return out;
-        }
-    }
-
-    const int nxv = alloc.nx_dyn;
-    const int nyv = 2 * alloc.n_bus;
-    const int nall = nxv + nyv;
-    std::vector<double> f0(static_cast<size_t>(nxv)), g0(static_cast<size_t>(nyv));
-    if (!eval_fg(xv, yv, nullptr, f0, g0)) {
-        out.fail_reason = "eval_fg_base_failed";
-        return out;
-    }
-
-    std::vector<double> z0(static_cast<size_t>(nall), 0.0);
-    for (int k = 0; k < nxv; ++k) z0[static_cast<size_t>(k)] = xv[static_cast<size_t>(k)];
-    for (int k = 0; k < nyv; ++k) z0[static_cast<size_t>(nxv + k)] = yv[static_cast<size_t>(k)];
-
-    constexpr double kEps = 3e-6;
-    std::vector<double> J(static_cast<size_t>(nall) * nall, 0.0);
-    std::vector<double> xtmp(static_cast<size_t>(nxv)), ytmp(static_cast<size_t>(nyv));
-    std::vector<double> fp(static_cast<size_t>(nxv)), gp(static_cast<size_t>(nyv));
-    for (int j = 0; j < nall; ++j) {
-        std::vector<double> zp = z0;
-        zp[static_cast<size_t>(j)] += kEps;
-        for (int k = 0; k < nxv; ++k) xtmp[static_cast<size_t>(k)] = zp[static_cast<size_t>(k)];
-        for (int k = 0; k < nyv; ++k) ytmp[static_cast<size_t>(k)] = zp[static_cast<size_t>(nxv + k)];
-        if (!eval_fg(xtmp, ytmp, nullptr, fp, gp)) {
-            out.fail_reason = "eval_fg_fd_failed";
-            return out;
-        }
-        for (int i = 0; i < nxv; ++i) {
-            const double d = (fp[static_cast<size_t>(i)] - f0[static_cast<size_t>(i)]) / kEps;
-            if (!std::isfinite(d)) {
-                out.fail_reason = "nonfinite_fx";
-                return out;
-            }
-            J[static_cast<size_t>(j) * nall + i] = d;
-        }
-        for (int i = 0; i < nyv; ++i) {
-            const double d = (gp[static_cast<size_t>(i)] - g0[static_cast<size_t>(i)]) / kEps;
-            if (!std::isfinite(d)) {
-                out.fail_reason = "nonfinite_gx";
-                return out;
-            }
-            J[static_cast<size_t>(j) * nall + nxv + i] = d;
-        }
-    }
-
-    if (!schur_reduce_dae(J, nxv, nyv, out.ass_col_major)) {
-        out.fail_reason = "schur_reduce_failed";
-        return out;
-    }
-
-    out.nx = nxv;
-    out.state_labels.assign(static_cast<size_t>(nxv), "");
-    out.device_tags.assign(static_cast<size_t>(nxv), "");
-    out.is_angle_state.assign(static_cast<size_t>(nxv), 0);
-    out.rotational_gauge.assign(static_cast<size_t>(nxv), 0.0);
 
     static const char* kK6Names[11] = {
         "delta", "omega", "psi_fd", "psi_1d", "psi_1q", "psi_2q",
@@ -722,55 +632,307 @@ StateMatrixExport export_configuration_state_matrix(
         "th_VSG", "w_VSG", "E_vsg", "xi_Vd", "xi_Vq", "xi_Id_fm", "xi_Iq_fm", "Idc"
     };
 
+    // 1. Collect strictly active dynamic states + rotational gauge vector + metadata (SG + EXC + PSS + active IBR mode)
+    std::vector<int> act;
+    std::vector<double> rot;
+    std::vector<std::string> act_labels;
+    std::vector<std::string> act_tags;
+    std::vector<int> act_is_ang;
+    int anchor_act = -1;
+
     for (int k = 0; k < alloc.n_sg; ++k) {
+        if (!sg_online[static_cast<size_t>(k)]) continue;
         const auto& sg = alloc.sgs[static_cast<size_t>(k)];
-        const int off = sg.state_offset;
-        for (int j = 0; j < sg.nx; ++j) {
-            const size_t idx = static_cast<size_t>(off + j);
-            out.device_tags[idx] = sg.spec.id;
-            if (sg.spec.model == SgModelType::Kundur6 && j < 11) {
-                out.state_labels[idx] = std::string(kK6Names[j]) + "_" + sg.spec.id;
+        const bool has_emb_agc = (sg.spec.model == SgModelType::Kundur6 &&
+                                  sg.spec.kundur6.control.trim_owner == dev::SG_TRIM_EMBEDDED &&
+                                  sg.spec.kundur6.control.agc_Ki > 0.0 &&
+                                  sg.spec.kundur6.control.agc_max_trim > 0.0);
+        for (int s = 0; s < sg.nx; ++s) {
+            if (sg.spec.model == SgModelType::Kundur6 && s == 10 && !has_emb_agc) continue;
+            const int gidx = sg.state_offset + s;
+            const double rval = (s == 0 || (sg.spec.model == SgModelType::Kundur6 && s == 8)) ? 1.0 : 0.0;
+            if (s == 0 && anchor_act < 0) anchor_act = static_cast<int>(act.size());
+            act.push_back(gidx);
+            rot.push_back(rval);
+            act_tags.push_back(sg.spec.id);
+            act_is_ang.push_back(s == 0 ? 1 : 0);
+            if (sg.spec.model == SgModelType::Kundur6 && s < 11) {
+                act_labels.push_back(std::string(kK6Names[s]) + "_" + sg.spec.id);
             } else {
-                out.state_labels[idx] = (j == 0 ? "delta_" : (j == 1 ? "omega_" : "x" + std::to_string(j) + "_")) + sg.spec.id;
+                act_labels.push_back((s == 0 ? "delta_" : (s == 1 ? "omega_" : "x" + std::to_string(s) + "_")) + sg.spec.id);
             }
         }
-        if (sg_online[static_cast<size_t>(k)]) {
-            out.rotational_gauge[static_cast<size_t>(off)] = 1.0;
-            out.is_angle_state[static_cast<size_t>(off)] = 1;
-            if (sg.spec.model == SgModelType::Kundur6 && sg.nx > 8) {
-                out.rotational_gauge[static_cast<size_t>(off + 8)] = 1.0;
+        if (alloc.excitation_enabled && sg.exc_state_offset >= 0 && sg.exc_active) {
+            act.push_back(sg.exc_state_offset);
+            rot.push_back(0.0);
+            act_labels.push_back("eta_exc_" + sg.spec.id);
+            act_tags.push_back(sg.spec.id);
+            act_is_ang.push_back(0);
+            act.push_back(sg.exc_state_offset + 1);
+            rot.push_back(0.0);
+            act_labels.push_back("Efd_" + sg.spec.id);
+            act_tags.push_back(sg.spec.id);
+            act_is_ang.push_back(0);
+        }
+        if (alloc.pss_enabled && sg.pss_state_offset >= 0 && sg.pss_active) {
+            static const char* kPssNames[3] = {"pss_w_", "pss_1_", "pss_2_"};
+            for (int j = 0; j < dev::kSgPssNx; ++j) {
+                act.push_back(sg.pss_state_offset + j);
+                rot.push_back(0.0);
+                act_labels.push_back(std::string(kPssNames[j]) + sg.spec.id);
+                act_tags.push_back(sg.spec.id);
+                act_is_ang.push_back(0);
             }
-        }
-        if (alloc.excitation_enabled && sg.exc_state_offset >= 0) {
-            const size_t eo = static_cast<size_t>(sg.exc_state_offset);
-            out.state_labels[eo] = "eta_exc_" + sg.spec.id;
-            out.state_labels[eo + 1] = "Efd_" + sg.spec.id;
-            out.device_tags[eo] = sg.spec.id;
-            out.device_tags[eo + 1] = sg.spec.id;
-        }
-        if (alloc.pss_enabled && sg.pss_state_offset >= 0) {
-            const size_t po = static_cast<size_t>(sg.pss_state_offset);
-            out.state_labels[po] = "pss_w_" + sg.spec.id;
-            out.state_labels[po + 1] = "pss_1_" + sg.spec.id;
-            out.state_labels[po + 2] = "pss_2_" + sg.spec.id;
-            for (int j = 0; j < dev::kSgPssNx; ++j) out.device_tags[po + j] = sg.spec.id;
         }
     }
     for (int q = 0; q < alloc.n_ibr; ++q) {
+        if (!ibr_online[static_cast<size_t>(q)]) continue;
         const auto& ibr = alloc.ibrs[static_cast<size_t>(q)];
-        const int bo = ibr.state_offset;
-        for (int j = 0; j < dev::kIbrDualNx; ++j) {
-            const size_t idx = static_cast<size_t>(bo + j);
-            out.device_tags[idx] = ibr.spec.id;
-            out.state_labels[idx] = std::string(kIbrNames[j]) + "_" + ibr.spec.id;
+        const bool is_gfm = (ibr_mode[static_cast<size_t>(q)] == IbrMode::GFM);
+        const int ang_slot = is_gfm ? 9 : 3;
+        for (int s = 0; s < dev::kIbrDualNx; ++s) {
+            const bool active_slot = is_gfm ? (s <= 2 || (s >= 9 && s <= 15) || s == 16)
+                                            : (s <= 8 || s == 16);
+            if (!active_slot) continue;
+            if (s == ang_slot && anchor_act < 0 && is_gfm) {
+                anchor_act = static_cast<int>(act.size());
+            }
+            act.push_back(ibr.state_offset + s);
+            rot.push_back((s == ang_slot) ? 1.0 : 0.0);
+            act_labels.push_back(std::string(kIbrNames[s]) + "_" + ibr.spec.id);
+            act_tags.push_back(ibr.spec.id);
+            act_is_ang.push_back(s == ang_slot ? 1 : 0);
         }
-        if (ibr_online[static_cast<size_t>(q)]) {
-            const int slot = (ibr_mode[static_cast<size_t>(q)] == IbrMode::GFM) ? 9 : 3;
-            out.rotational_gauge[static_cast<size_t>(bo + slot)] = 1.0;
-            out.is_angle_state[static_cast<size_t>(bo + slot)] = 1;
+    }
+    if (anchor_act < 0 && !act.empty()) {
+        for (size_t i = 0; i < rot.size(); ++i) {
+            if (rot[i] != 0.0) { anchor_act = static_cast<int>(i); break; }
         }
     }
 
+    const int n_act = static_cast<int>(act.size());
+    const int ny = 2 * alloc.n_bus;
+    if (n_act <= 1 || anchor_act < 0) {
+        out.fail_reason = "no_active_rotational_anchor";
+        return out;
+    }
+
+    std::vector<double> xv(x_in), yv(y_in);
+    double nu = 0.0;
+    double fn = 0.0, gn = 0.0;
+
+    // 2. Solve augmented rotational-frame equilibrium: f_act(x, y) - nu * rot = 0, g(x, y) = 0, x[anchor] = anchor0
+    std::vector<double> f_full(static_cast<size_t>(alloc.nx_dyn), 0.0);
+    std::vector<double> g_full(static_cast<size_t>(ny), 0.0);
+    const int n_eq = n_act + ny + 1;
+    const int n_man = n_act + ny;
+    const double anchor0 = xv[static_cast<size_t>(act[static_cast<size_t>(anchor_act)])];
+
+    auto eval_rot_res = [&](const std::vector<double>& x_v, const std::vector<double>& y_v,
+                            double nu_v, std::vector<double>& r_out,
+                            double& fn_out, double& gn_out) -> bool {
+        if (!eval_fg(x_v, y_v, nullptr, f_full, g_full)) return false;
+        fn_out = 0.0;
+        gn_out = 0.0;
+        for (int i = 0; i < n_act; ++i) {
+            const double val = f_full[static_cast<size_t>(act[static_cast<size_t>(i)])] - nu_v * rot[static_cast<size_t>(i)];
+            if (!std::isfinite(val)) return false;
+            r_out[static_cast<size_t>(i)] = val;
+            fn_out = std::max(fn_out, std::fabs(val));
+        }
+        for (int i = 0; i < ny; ++i) {
+            const double gv = g_full[static_cast<size_t>(i)];
+            if (!std::isfinite(gv)) return false;
+            r_out[static_cast<size_t>(n_act + i)] = gv;
+            gn_out = std::max(gn_out, std::fabs(gv));
+        }
+        r_out[static_cast<size_t>(n_man)] = x_v[static_cast<size_t>(act[static_cast<size_t>(anchor_act)])] - anchor0;
+        return std::isfinite(r_out[static_cast<size_t>(n_man)]);
+    };
+
+    auto run_rot_newton = [&](std::vector<double>& x_cur, std::vector<double>& y_cur,
+                              double& nu_cur, std::string& reason_out) -> bool {
+        constexpr double kRhsTol = 1e-8;
+        constexpr double kKclTol = 1e-11;
+        constexpr double kNewtonFdStep = 3e-6;
+        std::vector<double> r(static_cast<size_t>(n_eq), 0.0);
+        std::vector<double> rp(static_cast<size_t>(n_eq), 0.0);
+        std::vector<double> rm(static_cast<size_t>(n_eq), 0.0);
+        std::vector<double> J(static_cast<size_t>(n_eq) * n_eq, 0.0);
+        std::vector<double> du(static_cast<size_t>(n_eq), 0.0);
+        std::vector<int> piv(static_cast<size_t>(n_eq), 0);
+        double d_fn = 0.0, d_gn = 0.0;
+
+        for (int it = 0; it <= 30; ++it) {
+            if (!eval_rot_res(x_cur, y_cur, nu_cur, r, fn, gn)) {
+                reason_out = "rot_eval_domain_failed";
+                return false;
+            }
+            if (fn <= kRhsTol && gn <= kKclTol && std::fabs(r[static_cast<size_t>(n_man)]) <= kRhsTol) {
+                return true;
+            }
+            if (it == 30) break;
+
+            std::fill(J.begin(), J.end(), 0.0);
+            for (int col = 0; col < n_man; ++col) {
+                std::vector<double> xp = x_cur, yp = y_cur, xm = x_cur, ym = y_cur;
+                const double base = (col < n_act)
+                    ? x_cur[static_cast<size_t>(act[static_cast<size_t>(col)])]
+                    : y_cur[static_cast<size_t>(col - n_act)];
+                const double h = kNewtonFdStep * std::max(1.0, std::fabs(base));
+                if (col < n_act) {
+                    xp[static_cast<size_t>(act[static_cast<size_t>(col)])] += h;
+                    xm[static_cast<size_t>(act[static_cast<size_t>(col)])] -= h;
+                } else {
+                    yp[static_cast<size_t>(col - n_act)] += h;
+                    ym[static_cast<size_t>(col - n_act)] -= h;
+                }
+                if (!eval_rot_res(xp, yp, nu_cur, rp, d_fn, d_gn) ||
+                    !eval_rot_res(xm, ym, nu_cur, rm, d_fn, d_gn)) {
+                    reason_out = "rot_jac_domain_failed";
+                    return false;
+                }
+                for (int row = 0; row < n_man; ++row) {
+                    J[static_cast<size_t>(col) * n_eq + row] =
+                        (rp[static_cast<size_t>(row)] - rm[static_cast<size_t>(row)]) / (2.0 * h);
+                }
+            }
+            for (int row = 0; row < n_act; ++row) {
+                J[static_cast<size_t>(n_man) * n_eq + row] = -rot[static_cast<size_t>(row)];
+            }
+            J[static_cast<size_t>(anchor_act) * n_eq + n_man] = 1.0;
+
+            if (math::lu_factor(J.data(), n_eq, piv.data()) != OK) {
+                reason_out = "rot_jacobian_singular";
+                return false;
+            }
+            for (int row = 0; row < n_eq; ++row) du[static_cast<size_t>(row)] = -r[static_cast<size_t>(row)];
+            if (math::lu_solve(J.data(), n_eq, piv.data(), du.data()) != OK) {
+                reason_out = "rot_lu_solve_failed";
+                return false;
+            }
+
+            const double old_merit = std::max(fn / kRhsTol, gn / kKclTol);
+            bool accepted = false;
+            for (int ls = 0; ls < 16; ++ls) {
+                const double alpha = std::ldexp(1.0, -ls);
+                std::vector<double> xt = x_cur;
+                std::vector<double> yt = y_cur;
+                for (int i = 0; i < n_act; ++i) xt[static_cast<size_t>(act[static_cast<size_t>(i)])] += alpha * du[static_cast<size_t>(i)];
+                for (int i = 0; i < ny; ++i) yt[static_cast<size_t>(i)] += alpha * du[static_cast<size_t>(n_act + i)];
+                const double nut = nu_cur + alpha * du[static_cast<size_t>(n_man)];
+                double fn_new = 0.0, gn_new = 0.0;
+                if (eval_rot_res(xt, yt, nut, rp, fn_new, gn_new)) {
+                    const double cand_merit = std::max(fn_new / kRhsTol, gn_new / kKclTol);
+                    if (cand_merit < old_merit * (1.0 - 1e-4 * alpha)) {
+                        x_cur = std::move(xt);
+                        y_cur = std::move(yt);
+                        nu_cur = nut;
+                        accepted = true;
+                        break;
+                    }
+                }
+            }
+            if (!accepted) break;
+        }
+        reason_out = "rot_equil_not_converged";
+        return false;
+    };
+
+    if (solve_equilibrium) {
+        std::string rot_reason;
+        bool solved = run_rot_newton(xv, yv, nu, rot_reason);
+        if (!solved && continuation) {
+            // Re-seed IBR equilibrium states cleanly at current terminal voltages & post-trip references, then retry rotational Newton
+            std::vector<double> xc(x_in), yc(y_in);
+            double nu_c = 0.0;
+            for (int q = 0; q < alloc.n_ibr; ++q) {
+                if (!ibr_online[static_cast<size_t>(q)]) continue;
+                const auto& ibr = alloc.ibrs[static_cast<size_t>(q)];
+                const int bo = ibr.state_offset;
+                const int bb = ibr.bus_idx;
+                const double vr = yc[static_cast<size_t>(2 * bb)];
+                const double vi = yc[static_cast<size_t>(2 * bb + 1)];
+                const double P = u_live[static_cast<size_t>(3 * q + 0)];
+                const double Q = u_live[static_cast<size_t>(3 * q + 1)];
+                double xe[dev::kIbrDualNx];
+                const int rc = (ibr_mode[static_cast<size_t>(q)] == IbrMode::GFM)
+                    ? dev::ibr_dual_equilibrium_gfm_vi(vr, vi, P, Q, ibr.resolved_params, xe, &ibr.spec.vi)
+                    : dev::ibr_dual_equilibrium_gfl(vr, vi, P, Q, ibr.resolved_params, xe);
+                if (rc == OK) {
+                    for (int j = 0; j < dev::kIbrDualNx; ++j) xc[static_cast<size_t>(bo + j)] = xe[j];
+                }
+            }
+            if (run_rot_newton(xc, yc, nu_c, rot_reason)) {
+                xv = std::move(xc);
+                yv = std::move(yc);
+                nu = nu_c;
+                solved = true;
+            } else {
+                // Final fallback: lm_solve_from zero-slip continuation
+                std::vector<double> xlm(x_in), ylm(y_in), u_dummy;
+                if (lm_solve_from(alloc, xlm, ylm, sg_online, ibr_online, ibr_mode,
+                                  u_live, eval_fg, 1.0, true, u_dummy)) {
+                    xv = std::move(xlm);
+                    yv = std::move(ylm);
+                    nu = 0.0;
+                    solved = true;
+                }
+            }
+        }
+        if (!solved) {
+            out.fail_reason = rot_reason.empty() ? "rot_equil_not_converged" : rot_reason;
+            out.equil_max_residual = std::max(fn, gn);
+            return out;
+        }
+    }
+
+    // 3. Central-difference Jacobian strictly on the active manifold (n_act + ny) -> Schur reduction
+    constexpr double kFinalFdStep = 1e-6;
+    std::vector<double> J_man(static_cast<size_t>(n_man) * n_man, 0.0);
+    std::vector<double> rp(static_cast<size_t>(n_eq), 0.0);
+    std::vector<double> rm(static_cast<size_t>(n_eq), 0.0);
+    double d_fn = 0.0, d_gn = 0.0;
+    for (int col = 0; col < n_man; ++col) {
+        std::vector<double> xp = xv, yp = yv, xm = xv, ym = yv;
+        const double base = (col < n_act)
+            ? xv[static_cast<size_t>(act[static_cast<size_t>(col)])]
+            : yv[static_cast<size_t>(col - n_act)];
+        const double h = kFinalFdStep * std::max(1.0, std::fabs(base));
+        if (col < n_act) {
+            xp[static_cast<size_t>(act[static_cast<size_t>(col)])] += h;
+            xm[static_cast<size_t>(act[static_cast<size_t>(col)])] -= h;
+        } else {
+            yp[static_cast<size_t>(col - n_act)] += h;
+            ym[static_cast<size_t>(col - n_act)] -= h;
+        }
+        if (!eval_rot_res(xp, yp, nu, rp, d_fn, d_gn) ||
+            !eval_rot_res(xm, ym, nu, rm, d_fn, d_gn)) {
+            out.fail_reason = "central_jac_failed";
+            return out;
+        }
+        for (int row = 0; row < n_man; ++row) {
+            const double d = (rp[static_cast<size_t>(row)] - rm[static_cast<size_t>(row)]) / (2.0 * h);
+            if (!std::isfinite(d)) {
+                out.fail_reason = "nonfinite_jacobian";
+                return out;
+            }
+            J_man[static_cast<size_t>(col) * n_man + row] = d;
+        }
+    }
+
+    if (!schur_reduce_dae(J_man, n_act, ny, out.ass_col_major)) {
+        out.fail_reason = "schur_reduce_failed";
+        return out;
+    }
+
+    out.nx = n_act;
+    out.df_equil_hz = nu / kTwoPi;
+    out.equil_max_residual = std::max(fn, gn);
+    out.state_labels = std::move(act_labels);
+    out.device_tags = std::move(act_tags);
+    out.is_angle_state = std::move(act_is_ang);
+    out.rotational_gauge = std::move(rot);
     out.valid = true;
     return out;
 }

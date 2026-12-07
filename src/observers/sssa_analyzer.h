@@ -24,6 +24,8 @@ struct SssaResult {
 struct StateMatrixExport {
     bool valid = false;
     int nx = 0;
+    double df_equil_hz = 0.0;
+    double equil_max_residual = 0.0;
     std::vector<double> ass_col_major;
     std::vector<std::string> state_labels;
     std::vector<std::string> device_tags;

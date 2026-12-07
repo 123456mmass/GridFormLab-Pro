@@ -147,6 +147,101 @@ def get_param_specs() -> List[Dict[str, Any]]:
     return [dict(v) for v in PARAM_SPECS.values()]
 
 
+BUILTIN_AUTOTUNE_PRESETS: List[Dict[str, Any]] = [
+    {
+        "id": "auto_fast",
+        "name": "Auto-Tune เร็ว (แนะนำ)",
+        "badge": "Balanced Smart · 1-Click",
+        "description": "เลือกอัลกอริทึมตามขนาดกริดอัตโนมัติ (CMA-ES สำหรับเคสเล็ก / Batch GP-EI BO สำหรับเคสใหญ่) จูนทั้ง Switching Policy + VSG Gains ภายใต้ข้อจำกัดแข็ง I ≤ 1.2 pu, V ≥ 0.90 pu",
+        "builtin": True,
+        "objective_weights": {"severity": 0.65, "duty": 0.35},
+    },
+    {
+        "id": "auto_eco_gfm",
+        "name": "Auto-Tune เน้นประหยัด GFM",
+        "badge": "Min-Duty Eco · Constrained CMA-ES",
+        "description": "เน้นลด GFM Duty (MVA·s) สูงสุดเพื่อประหยัด reserve/storage โดยยังรักษาแรงดัน V_min ≥ 0.90 pu และกระแส I_peak ≤ 1.20 pu ผ่าน Deb's Feasibility Rules",
+        "builtin": True,
+        "objective_weights": {"severity": 0.35, "duty": 0.65},
+    },
+    {
+        "id": "auto_pareto",
+        "name": "Auto-Tune เต็มรูปแบบ (Pareto)",
+        "badge": "Multi-Objective · SSSA-Guided NSGA-II",
+        "description": "สร้างเส้น Pareto Front เต็มรูปแบบเทียบ GFM Duty (MVA·s) กับ Severity Score ให้คลิกสลับดูกราฟคลื่น Before vs After ของแต่ละจุด trade-off ได้ทันที",
+        "builtin": True,
+        "objective_weights": {"severity": 0.60, "duty": 0.40},
+    },
+]
+
+
+def build_autotune_request(case_id: str, preset_id: str = "auto_fast") -> Dict[str, Any]:
+    """Auto-inspect `case_id` topology/size and build a zero-config ready-to-run optimizer request."""
+    case_dir = REPO_ROOT / "cases" / case_id
+    if not (case_dir / "network.json").exists():
+        raise FileNotFoundError(f"Case not found: {case_id}")
+    net_meta = parse_network_json(case_dir / "network.json")
+    n_bus = len(net_meta["buses"])
+
+    # Size-aware DAE horizon and parallel budget so 1-click Auto-Tune completes briskly on any grid
+    if n_bus <= 10:
+        t_end_s, dt_s, pop_base, gen_base = 3.0, 0.001, 6, 4
+    elif n_bus <= 20:
+        t_end_s, dt_s, pop_base, gen_base = 5.0, 0.001, 6, 4
+    elif n_bus <= 50:
+        t_end_s, dt_s, pop_base, gen_base = 6.0, 0.001, 6, 4
+    else:
+        t_end_s, dt_s, pop_base, gen_base = 5.0, 0.002, 4, 3
+
+    pid = str(preset_id or "auto_fast").lower()
+    if pid == "auto_eco_gfm":
+        return {
+            "case_id": case_id,
+            "preset_id": "auto_eco_gfm",
+            "preset_name": "Auto-Tune เน้นประหยัด GFM",
+            "algorithm": "cmaes",
+            "param_keys": ["gamma_on", "gamma_off", "dwell_on_s", "dwell_off_s", "w_V", "w_f", "Dv"],
+            "pop_size": pop_base,
+            "n_generations": gen_base,
+            "t_end_s": t_end_s,
+            "dt_s": dt_s,
+            "check_sssa": False,
+            "objective_weights": {"severity": 0.35, "duty": 0.65},
+            "constraints": {"i_max_pu": 1.20, "v_min_pu": 0.90, "zeta_min_pct": 5.0},
+        }
+    if pid == "auto_pareto":
+        return {
+            "case_id": case_id,
+            "preset_id": "auto_pareto",
+            "preset_name": "Auto-Tune เต็มรูปแบบ (Pareto)",
+            "algorithm": "nsga2",
+            "param_keys": ["gamma_on", "gamma_off", "dwell_on_s", "dwell_off_s", "M", "Dv", "kQ"],
+            "pop_size": max(6, pop_base + 2) if n_bus <= 50 else 6,
+            "n_generations": gen_base,
+            "t_end_s": t_end_s,
+            "dt_s": dt_s,
+            "check_sssa": False,
+            "objective_weights": {"severity": 0.60, "duty": 0.40},
+            "constraints": {"i_max_pu": 1.20, "v_min_pu": 0.90, "zeta_min_pct": 5.0},
+        }
+    # Default: auto_fast (CMA-ES for small/medium grids, Batch GP-EI BO for large >= 30 bus grids)
+    algo = "bo" if n_bus >= 30 else "cmaes"
+    return {
+        "case_id": case_id,
+        "preset_id": "auto_fast",
+        "preset_name": "Auto-Tune เร็ว (แนะนำ)",
+        "algorithm": algo,
+        "param_keys": ["gamma_on", "gamma_off", "dwell_on_s", "dwell_off_s", "M", "Dv", "kQ"],
+        "pop_size": pop_base,
+        "n_generations": gen_base,
+        "t_end_s": t_end_s,
+        "dt_s": dt_s,
+        "check_sssa": False,
+        "objective_weights": {"severity": 0.65, "duty": 0.35},
+        "constraints": {"i_max_pu": 1.20, "v_min_pu": 0.90, "zeta_min_pct": 5.0},
+    }
+
+
 def _default_events_for_case(case_id: str, t_end_s: float) -> List[Dict[str, Any]]:
     t_trip = min(1.0, max(0.15, t_end_s * 0.15))
     if case_id == "ieee9_hybrid":
@@ -263,6 +358,7 @@ def _evaluate_candidate(
     total_ibr_mva: float,
     omp_threads: int,
     constraints: Dict[str, float],
+    objective_weights: Dict[str, float],
     check_sssa: bool,
     cancel_event: Optional[threading.Event] = None,
 ) -> Dict[str, Any]:
@@ -311,9 +407,25 @@ def _evaluate_candidate(
         converged = False
         zeta_min_pct: Optional[float] = None
         sample_stride = max(1, int(round(0.04 / max(1e-5, dt_s))))
+        tr_t: List[float] = []
+        tr_f: List[float] = []
+        tr_v: List[float] = []
+        tr_gfm: List[float] = []
 
         try:
             with HybridSession(tmp_p, study_p, "") as sess:
+                # Record t=0 initial point for smooth Before/After waveform start
+                snap0 = sess.snapshot()
+                tr_t.append(round(float(snap0.get("t_s", 0.0)), 4))
+                tr_f.append(round(float(snap0.get("f_sys_hz", f_base_hz)), 5))
+                tr_v.append(round(float(snap0.get("v_min_pu", 1.0)), 5))
+                tr_gfm.append(
+                    round(
+                        sum(float(r.get("rating_mva", 100.0)) for r in snap0.get("ibrs", []) if int(r.get("mode", 0)) == 1),
+                        2,
+                    )
+                )
+
                 step_i = 0
                 while not sess.halted and sess.time < t_end_s - 1e-12:
                     if cancel_event and cancel_event.is_set():
@@ -337,6 +449,7 @@ def _evaluate_candidate(
                         if t_now >= t_dist and (df > 0.10 or v_m < 0.92):
                             t_last_outside = t_now
 
+                        active_gfm_mva = 0.0
                         for r in snap.get("ibrs", []):
                             rid = str(r.get("id", ""))
                             md = int(r.get("mode", 0))
@@ -344,12 +457,20 @@ def _evaluate_candidate(
                                 n_switches += 1
                             prev_modes[rid] = md
                             if md == 1:
-                                gfm_duty_mvas += float(r.get("rating_mva", 100.0)) * dt_seg
+                                rmva = float(r.get("rating_mva", 100.0))
+                                gfm_duty_mvas += rmva * dt_seg
+                                active_gfm_mva += rmva
                             v_bus = max(0.05, float(r.get("v_mag_pu", 1.0)))
                             s_sys = math.hypot(float(r.get("p_sys_pu", 0.0)), float(r.get("q_sys_pu", 0.0)))
                             i_conv = (s_sys / v_bus) * float(r.get("kappa", 1.0))
                             if math.isfinite(i_conv):
                                 i_peak_pu = max(i_peak_pu, i_conv)
+
+                        if math.isfinite(f_s) and math.isfinite(v_m):
+                            tr_t.append(round(t_now, 4))
+                            tr_f.append(round(f_s, 5))
+                            tr_v.append(round(v_m, 5))
+                            tr_gfm.append(round(active_gfm_mva, 2))
 
                 converged = bool(sess.converged and not sess.halted and sess.time >= t_end_s - 2.0 * dt_s)
                 if check_sssa and converged:
@@ -361,6 +482,14 @@ def _evaluate_candidate(
                         zeta_min_pct = None
         except Exception:
             converged = False
+
+    # Decimate waveform trace to <= 140 points for crisp, lightweight WebSocket rendering
+    if len(tr_t) > 140:
+        idxs = np.linspace(0, len(tr_t) - 1, 140, dtype=int)
+        tr_t = [tr_t[int(i)] for i in idxs]
+        tr_f = [tr_f[int(i)] for i in idxs]
+        tr_v = [tr_v[int(i)] for i in idxs]
+        tr_gfm = [tr_gfm[int(i)] for i in idxs]
 
     if v_min_pu > 5.0:
         v_min_pu = 0.0
@@ -376,7 +505,10 @@ def _evaluate_candidate(
         severity_score += 5.0
 
     norm_duty = gfm_duty_mvas / max(50.0, total_ibr_mva * max(0.5, t_end_s))
-    objective_single = 0.65 * severity_score + 0.35 * norm_duty
+    w_sev = float(objective_weights.get("severity", 0.65))
+    w_duty = float(objective_weights.get("duty", 0.35))
+    w_tot = max(1e-6, w_sev + w_duty)
+    objective_single = (w_sev / w_tot) * severity_score + (w_duty / w_tot) * norm_duty
 
     # Deb's hard constraint violation cv
     cv_i = max(0.0, i_peak_pu - i_max_lim)
@@ -400,6 +532,12 @@ def _evaluate_candidate(
         "zeta_min_pct": zeta_min_pct,
         "severity_score": round(severity_score, 5),
         "objective_single": round(objective_single, 5),
+        "trace": {
+            "t": tr_t,
+            "f_sys_hz": tr_f,
+            "v_min_pu": tr_v,
+            "gfm_mva": tr_gfm,
+        },
         "sim_override": {
             "case_id": case_id,
             "method": meth_cfg,
@@ -602,6 +740,13 @@ def run_optimizer_sync(
         "v_min_pu": float((req.get("constraints") or {}).get("v_min_pu", 0.90)),
         "zeta_min_pct": float((req.get("constraints") or {}).get("zeta_min_pct", 5.0)),
     }
+    raw_ow = req.get("objective_weights") or {}
+    objective_weights = {
+        "severity": max(0.05, float(raw_ow.get("severity", 0.65))),
+        "duty": max(0.05, float(raw_ow.get("duty", 0.35))),
+    }
+    preset_id = req.get("preset_id")
+    preset_name = req.get("preset_name")
 
     src_net_text = (case_dir / "network.json").read_text(encoding="utf-8")
     base_dev_raw = json.loads((case_dir / "devices.json").read_text(encoding="utf-8"))
@@ -677,12 +822,16 @@ def run_optimizer_sync(
                 total_ibr_mva=total_ibr_mva,
                 omp_threads=omp_per_worker,
                 constraints=constraints,
+                objective_weights=objective_weights,
                 check_sssa=check_sssa,
                 cancel_event=cancel_event,
             )
 
         with ThreadPoolExecutor(max_workers=min(len(jobs_in), n_workers)) as pool:
             return list(pool.map(_one, jobs_in))
+
+    def _strip_trace(t: Dict[str, Any]) -> Dict[str, Any]:
+        return {k: v for k, v in t.items() if k != "trace"}
 
     def _build_report(baseline: Dict[str, Any], gen_idx: int) -> Dict[str, Any]:
         valid = [t for t in all_trials if not t.get("cancelled")]
@@ -691,10 +840,14 @@ def run_optimizer_sync(
         n_feas = sum(1 for t in valid if t.get("feasible"))
         return {
             "case_id": case_id,
+            "f_base_hz": f_base_hz,
+            "preset_id": preset_id,
+            "preset_name": preset_name,
             "algorithm": algorithm,
             "param_keys": param_keys,
             "bounds": {k: list(b) for k, b in zip(param_keys, bounds)},
             "constraints": constraints,
+            "objective_weights": objective_weights,
             "generation": gen_idx,
             "n_generations": n_generations,
             "n_evals": len(valid),
@@ -705,7 +858,7 @@ def run_optimizer_sync(
             "best": best,
             "pareto_front": pareto,
             "convergence": list(convergence),
-            "trials": valid[-120:],
+            "trials": [_strip_trace(t) for t in valid[-120:]],
         }
 
     # Step 0: Evaluate Baseline (default values) for exact Before vs After
@@ -730,6 +883,7 @@ def run_optimizer_sync(
         total_ibr_mva=total_ibr_mva,
         omp_threads=min(4, cpu_total),
         constraints=constraints,
+        objective_weights=objective_weights,
         check_sssa=check_sssa,
         cancel_event=cancel_event,
     )

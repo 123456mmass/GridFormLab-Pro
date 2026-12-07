@@ -258,6 +258,22 @@ def analyze_state_matrix_modal(
     }
 
 
+_SSSA_FAIL_MESSAGES: Dict[str, str] = {
+    "rot_equil_not_converged": "ไม่พบจุดสมดุลหลังเหตุการณ์ (Rotational Equilibrium Not Converged) — ระบบอาจเข้าใกล้จุดแรงดันยุบ (Voltage Collapse) หรือกำลังผลิตไม่พอในเงื่อนไข k_z / SG Trip นี้",
+    "rot_jacobian_singular": "เมทริกซ์ Jacobian เอกฐาน (Singular) — โครงข่ายอาจแยกเกาะ (Islanding) หรือไม่มีแหล่งสร้างแรงดัน/ความถี่อ้างอิงเหลืออยู่",
+    "no_active_rotational_anchor": "ไม่มีแหล่งอ้างอิงมุมเฟส (SG หรือ GFM IBR) เหลืออยู่ในระบบ — ลองเปิด IBR อย่างน้อย 1 เครื่องเป็นโหมด GFM",
+    "lm_solve_failed": "ไม่สามารถลู่เข้าจุดสมดุลหลังเหตุการณ์ได้ภายใต้เงื่อนไขนี้ — ลองลด k_z หรือเพิ่มจำนวน IBR โหมด GFM",
+    "pf_failed": "คำนวณ Power Flow เริ่มต้นไม่ลู่เข้าที่ค่า k_z นี้ (แรงดันเกินขีดจำกัดเสถียรภาพสถิต)",
+}
+
+
+def _friendly_sssa_error(raw_reason: str) -> str:
+    key = str(raw_reason or "").strip()
+    if key in _SSSA_FAIL_MESSAGES:
+        return f"{_SSSA_FAIL_MESSAGES[key]} [{key}]"
+    return key or "State matrix linearization failed."
+
+
 def run_sssa_modal_sync(
     case_id: str,
     *,
@@ -273,6 +289,7 @@ def run_sssa_modal_sync(
         raise FileNotFoundError(f"Case not found: {case_id}")
 
     devs_meta = parse_devices_json(src_dir / "devices.json")
+    f_base_hz = float(devs_meta.get("f_base_hz", 60.0))
     n_ibr = len(devs_meta["ibrs"])
     if gfm_indices is None:
         gfm_list = [i for i, r in enumerate(devs_meta["ibrs"]) if str(r.get("initial_mode", "GFL")).upper() == "GFM"]
@@ -297,10 +314,20 @@ def run_sssa_modal_sync(
             ),
             encoding="utf-8",
         )
-        with HybridSession(case_dir, study_p, "") as sess:
-            if trip_sg_index is not None and trip_sg_index >= 0:
-                sess.apply_event({"t_s": 0.0, "kind": "sg_trip", "device_index": int(trip_sg_index)})
-            mat = sess.export_state_matrix(gfm_list, solve_equil=solve_equil, continuation=True)
+        try:
+            with HybridSession(case_dir, study_p, "") as sess:
+                if trip_sg_index is not None and trip_sg_index >= 0:
+                    sess.apply_event({"t_s": 0.0, "kind": "sg_trip", "device_index": int(trip_sg_index)})
+                mat = sess.export_state_matrix(gfm_list, solve_equil=solve_equil, continuation=True)
+        except Exception as exc:
+            return {
+                "valid": False,
+                "case_id": case_id,
+                "k_z": k_z,
+                "gfm_indices": gfm_list,
+                "trip_sg_index": trip_sg_index,
+                "error": _friendly_sssa_error("pf_failed" if "pf" in str(exc).lower() else str(exc)),
+            }
 
     if not mat.get("valid"):
         return {
@@ -308,7 +335,8 @@ def run_sssa_modal_sync(
             "case_id": case_id,
             "k_z": k_z,
             "gfm_indices": gfm_list,
-            "error": mat.get("fail_reason", "State matrix linearization failed."),
+            "trip_sg_index": trip_sg_index,
+            "error": _friendly_sssa_error(str(mat.get("fail_reason", ""))),
         }
 
     modal = analyze_state_matrix_modal(
@@ -319,12 +347,17 @@ def run_sssa_modal_sync(
         mat["rotational_gauge"],
         zeta_target_pct=zeta_target_pct,
     )
+    df_eq = float(mat.get("df_equil_hz", 0.0))
     modal.update(
         {
             "case_id": case_id,
             "k_z": k_z,
             "gfm_indices": gfm_list,
             "trip_sg_index": trip_sg_index,
+            "f_base_hz": f_base_hz,
+            "df_equil_hz": round(df_eq, 5),
+            "f_equil_hz": round(f_base_hz + df_eq, 5),
+            "equil_max_residual": float(mat.get("equil_max_residual", 0.0)),
             "ibr_ids": [r["id"] for r in devs_meta["ibrs"]],
             "sg_ids": [s["id"] for s in devs_meta["sgs"]],
         }

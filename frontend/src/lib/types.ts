@@ -521,6 +521,10 @@ export interface SssaModalReport {
   k_z: number;
   gfm_indices: number[];
   trip_sg_index?: number | null;
+  f_base_hz?: number;
+  df_equil_hz?: number;
+  f_equil_hz?: number;
+  equil_max_residual?: number;
   ibr_ids?: string[];
   sg_ids?: string[];
   nx_total?: number;
@@ -588,6 +592,13 @@ export interface PendingSimOverride {
   dt_s?: number;
 }
 
+export interface TrialWaveformTrace {
+  t: number[];
+  f_sys_hz: number[];
+  v_min_pu: number[];
+  gfm_mva: number[];
+}
+
 export interface OptimizerTrial {
   trial_id: number;
   params: Record<string, number>;
@@ -603,6 +614,7 @@ export interface OptimizerTrial {
   zeta_min_pct?: number | null;
   severity_score: number;
   objective_single: number;
+  trace?: TrialWaveformTrace | null;
   sim_override?: {
     case_id: string;
     method: Record<string, unknown>;
@@ -611,6 +623,66 @@ export interface OptimizerTrial {
     t_end_s: number;
     dt_s: number;
   };
+}
+
+export interface BuiltinAutoTunePreset {
+  id: string;
+  name: string;
+  badge: string;
+  description: string;
+  builtin: true;
+  objective_weights: { severity: number; duty: number };
+}
+
+export interface CustomConfigPreset {
+  id: string;
+  name: string;
+  description: string;
+  created_at: string;
+  builtin: false;
+  config: {
+    algorithm?: "nsga2" | "cmaes" | "bo";
+    param_keys?: string[];
+    bounds?: Record<string, [number, number]>;
+    pop_size?: number;
+    n_generations?: number;
+    t_end_s?: number;
+    dt_s?: number;
+    check_sssa?: boolean;
+    objective_weights?: { severity: number; duty: number };
+    constraints?: { i_max_pu: number; v_min_pu: number; zeta_min_pct: number };
+  };
+}
+
+export interface SavedTunedProfile {
+  id: string;
+  name: string;
+  case_id: string;
+  algorithm: string;
+  created_at: string;
+  params: Record<string, number>;
+  metrics: {
+    gfm_duty_mvas?: number | null;
+    peak_df_hz?: number | null;
+    v_min_pu?: number | null;
+    i_peak_pu?: number | null;
+    severity_score?: number | null;
+    feasible?: boolean | null;
+  };
+  baseline_metrics?: {
+    gfm_duty_mvas?: number | null;
+    peak_df_hz?: number | null;
+    v_min_pu?: number | null;
+    severity_score?: number | null;
+  } | null;
+  sim_override?: OptimizerTrial["sim_override"];
+  exported_study?: string | null;
+}
+
+export interface OptimizerPresetsPayload {
+  builtin: BuiltinAutoTunePreset[];
+  custom_configs: CustomConfigPreset[];
+  saved_profiles: SavedTunedProfile[];
 }
 
 export interface OptimizerConvergencePoint {
@@ -625,10 +697,14 @@ export interface OptimizerConvergencePoint {
 
 export interface OptimizerReport {
   case_id: string;
+  f_base_hz?: number;
+  preset_id?: string | null;
+  preset_name?: string | null;
   algorithm: "nsga2" | "cmaes" | "bo";
   param_keys: string[];
   bounds: Record<string, [number, number]>;
   constraints: { i_max_pu: number; v_min_pu: number; zeta_min_pct: number };
+  objective_weights?: { severity: number; duty: number };
   generation: number;
   n_generations: number;
   n_evals: number;

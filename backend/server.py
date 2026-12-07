@@ -21,7 +21,13 @@ from backend.case_importer import get_import_templates, parse_csv_case, parse_ma
 from backend.case_parser import get_case_topology, list_cases, list_runs, list_studies
 from backend.job_manager import JobManager
 from backend.latex_exporter import generate_latex_table
-from backend.optimizer_engine import get_param_specs
+from backend.optimizer_engine import build_autotune_request, get_param_specs
+from backend.optimizer_presets import (
+    delete_custom_preset,
+    list_optimizer_presets,
+    save_custom_config_preset,
+    save_tuned_profile,
+)
 from backend.protocol import WsErrorPayload, dumps_safe, pack_binary_frame
 from backend.session_manager import (
     LiveSessionWorker,
@@ -374,6 +380,64 @@ class HybridWsApp:
                         await state.send_json({"type": "job_started", "req_id": req_id, "job": job})
                     elif mtype == "get_optimizer_param_specs":
                         await state.send_json({"type": "optimizer_param_specs", "req_id": req_id, "specs": get_param_specs()})
+                    elif mtype == "list_optimizer_presets":
+                        presets = await asyncio.to_thread(list_optimizer_presets)
+                        await state.send_json({"type": "optimizer_presets", "req_id": req_id, **presets})
+                    elif mtype == "save_optimizer_preset":
+                        item = await asyncio.to_thread(
+                            save_custom_config_preset,
+                            str(msg.get("name", "")),
+                            str(msg.get("description", "")),
+                            dict(msg.get("config") or {}),
+                        )
+                        presets = await asyncio.to_thread(list_optimizer_presets)
+                        await state.send_json({"type": "optimizer_preset_saved", "req_id": req_id, "item": item, **presets})
+                    elif mtype == "delete_optimizer_preset":
+                        res = await asyncio.to_thread(
+                            delete_custom_preset,
+                            str(msg.get("preset_id", "")),
+                            str(msg.get("bucket", "custom_configs")),
+                        )
+                        presets = await asyncio.to_thread(list_optimizer_presets)
+                        await state.send_json({"type": "optimizer_preset_deleted", "req_id": req_id, **res, **presets})
+                    elif mtype == "save_tuned_profile":
+                        prof = await asyncio.to_thread(
+                            save_tuned_profile,
+                            str(msg.get("name", "")),
+                            str(msg.get("case_id", "")),
+                            str(msg.get("algorithm", "")),
+                            dict(msg.get("trial") or {}),
+                            msg.get("baseline"),
+                            export_study_copy=bool(msg.get("export_study_copy", False)),
+                        )
+                        presets = await asyncio.to_thread(list_optimizer_presets)
+                        cat = await asyncio.to_thread(self.build_catalog)
+                        await state.send_json(
+                            {
+                                "type": "tuned_profile_saved",
+                                "req_id": req_id,
+                                "profile": prof,
+                                **presets,
+                                "studies": cat["studies"],
+                            }
+                        )
+                    elif mtype == "start_autotune_preset_job":
+                        case_id = str(msg.get("case_id", "ne39_5sg5ibr"))
+                        preset_id = str(msg.get("preset_id", "auto_fast"))
+                        # Support both built-in 1-click presets and user-saved custom config presets
+                        all_p = await asyncio.to_thread(list_optimizer_presets)
+                        custom_match = next(
+                            (c for c in all_p.get("custom_configs", []) if c.get("id") == preset_id), None
+                        )
+                        if custom_match is not None:
+                            opt_req = dict(custom_match.get("config") or {})
+                            opt_req["case_id"] = case_id
+                            opt_req["preset_id"] = preset_id
+                            opt_req["preset_name"] = custom_match.get("name", preset_id)
+                        else:
+                            opt_req = await asyncio.to_thread(build_autotune_request, case_id, preset_id)
+                        job = await asyncio.to_thread(self.jobs.start_optimizer_job, opt_req)
+                        await state.send_json({"type": "job_started", "req_id": req_id, "job": job, "resolved_request": opt_req})
                     elif mtype == "start_optimizer_job":
                         job = await asyncio.to_thread(self.jobs.start_optimizer_job, dict(msg.get("optimizer_request") or msg))
                         await state.send_json({"type": "job_started", "req_id": req_id, "job": job})
