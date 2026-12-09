@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import queue
 import threading
@@ -133,13 +134,15 @@ class LiveTrackBuffer:
                     self.sg_p[sid] = []
                     self.sg_q[sid] = []
                     self.sg_f[sid] = []
-                sp = float(s.get("p_sys_pu", 0.0))
-                sq = float(s.get("q_sys_pu", 0.0))
+                s_on = int(s.get("online", 1))
+                # Open-breaker SG: terminal P/Q are undefined (NaN -> JSON null -> plot gap), not zero.
+                sp = float(s.get("p_sys_pu", 0.0)) if s_on else math.nan
+                sq = float(s.get("q_sys_pu", 0.0)) if s_on else math.nan
                 sf = float(s.get("omega_pu", 1.0)) * self.f_base_hz
                 self.sg_p[sid].append(sp)
                 self.sg_q[sid].append(sq)
                 self.sg_f[sid].append(sf)
-                point_sgs[sid] = {"p": sp, "q": sq, "f": sf, "online": int(s.get("online", 1))}
+                point_sgs[sid] = {"p": sp, "q": sq, "f": sf, "online": s_on}
 
             # Decimate by 2 if buffer exceeds max_points so memory & render stay instant
             if len(self.t) > self.max_points:

@@ -182,6 +182,19 @@ class CachedRunData:
         for sg_id in self.sg_ids:
             if f"omega_{sg_id}" in self.columns:
                 self.columns[f"f_{sg_id}_hz"] = self.f_base_hz * self.columns[f"omega_{sg_id}"]
+            # An open-breaker SG is not part of the network: its terminal P/Q/Pref are undefined,
+            # not zero. Mask them as NaN so plots show a gap. Shaft states (omega, delta) stay,
+            # because the synchrocheck needs them.
+            online = self.columns.get(f"online_{sg_id}")
+            if online is not None:
+                open_mask = online < 0.5
+                if np.any(open_mask):
+                    for pfx in ("P", "Q", "Pref"):
+                        col = f"{pfx}_{sg_id}"
+                        if col in self.columns:
+                            masked = self.columns[col].copy()
+                            masked[open_mask] = np.nan
+                            self.columns[col] = masked
             for pfx in ("P", "Q"):
                 col = f"{pfx}_{sg_id}"
                 if col in self.columns:

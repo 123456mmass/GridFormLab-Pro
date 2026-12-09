@@ -113,7 +113,8 @@ function appendDeltaToTrack(
     f_sys_hz: number;
     v_min_pu: number;
     ibrs?: Record<string, { p: number; q: number; v: number; f: number; mode: number; sev: number }>;
-    sgs?: Record<string, { p: number; q: number; f: number; online: number }>;
+    // p/q arrive as null while the SG breaker is open (strict JSON has no NaN)
+    sgs?: Record<string, { p: number | null; q: number | null; f: number; online: number }>;
   } | null,
   snapshot?: LiveSnapshot | null,
   modeIntervals?: ModeInterval[] | null
@@ -157,8 +158,9 @@ function appendDeltaToTrack(
       buf.sg_q[sid] = [];
       buf.sg_f[sid] = [];
     }
-    buf.sg_p[sid].push(vals.p);
-    buf.sg_q[sid].push(vals.q);
+    // Open breaker: keep a NaN gap instead of drawing P = Q = 0
+    buf.sg_p[sid].push(vals.p ?? Number.NaN);
+    buf.sg_q[sid].push(vals.q ?? Number.NaN);
     buf.sg_f[sid].push(vals.f);
   }
 
